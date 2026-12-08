@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Portal de Cursos | SENAI - Ribas do Rio Pardo</title>
-<meta name="description" content="Cursos gratuitos de qualificação profissional do SENAI em Ribas do Rio Pardo - MS. Inscrições abertas para maiores de 16 anos. Inscreva-se online.">
+<meta name="description" content="Cursos gratuitos de qualificação profissional do SENAI em Ribas do Rio Pardo - MS. Inscrições abertas a partir de 14 anos. Inscreva-se online.">
 <meta name="theme-color" content="#002B5C">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pt_BR">
 <meta property="og:site_name" content="SENAI - Ribas do Rio Pardo">
 <meta property="og:title" content="Portal de Cursos | SENAI - Ribas do Rio Pardo">
-<meta property="og:description" content="Cursos gratuitos de qualificação profissional. Inscrições abertas — a partir de 16 anos.">
+<meta property="og:description" content="Cursos gratuitos de qualificação profissional. Inscrições abertas — a partir de 14 anos.">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23002B5C'/%3E%3Crect x='0' y='0' width='64' height='12' rx='6' fill='%23E3000F'/%3E%3Ctext x='32' y='46' font-family='Arial,Helvetica,sans-serif' font-size='30' font-weight='bold' fill='%23ffffff' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
 <script src="https://cdn.tailwindcss.com"></script>
@@ -38,6 +38,19 @@ body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvet
 .campo{width:100%;border:1px solid #cbd5e1;border-radius:.6rem;padding:.65rem .8rem;font-size:.9375rem;background:#fff;transition:border-color .15s,box-shadow .15s}
 .campo:focus{outline:none;border-color:#002B5C;box-shadow:0 0 0 3px rgba(0,43,92,.12)}
 .campo::placeholder{color:#94a3b8}
+/* Capa: foto aérea de Ribas do Rio Pardo como plano de fundo (recorte próprio para celular) */
+.hero-bg{background-color:#002B5C;background-image:url("ribas-banner-celular.webp");background-size:cover;background-position:center 45%;background-repeat:no-repeat}
+.hero-bg::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,31,66,.86) 0%,rgba(0,43,92,.78) 60%,rgba(0,43,92,.9) 100%)}
+@media(min-width:640px){.hero-bg{background-image:url("ribas-banner.webp");background-position:center 42%}.hero-bg::before{background:linear-gradient(100deg,rgba(0,31,66,.95) 0%,rgba(0,43,92,.88) 40%,rgba(0,43,92,.6) 68%,rgba(0,43,92,.28) 100%)}}
+@media(min-width:1024px){.hero-bg{min-height:32rem}}
+/* Rodapé: portal de entrada de Ribas do Rio Pardo como plano de fundo (recorte próprio para celular) */
+.footer-bg{background-color:#001F42;background-image:url("rodape-banner-celular.webp");background-size:cover;background-position:center 55%;background-repeat:no-repeat}
+.footer-bg::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,31,66,.86) 0%,rgba(0,24,52,.76) 55%,rgba(0,15,33,.92) 100%)}
+@media(min-width:640px){.footer-bg{background-image:url("rodape-banner.webp");background-position:center 82%;min-height:20rem}.footer-bg::before{background:linear-gradient(180deg,rgba(0,31,66,.92) 0%,rgba(0,26,56,.8) 45%,rgba(0,15,33,.96) 100%)}}
+@media(min-width:1024px){.footer-bg{min-height:22rem}}
+/* Card do curso: recorte próprio do banner, na área azul com os circuitos */
+.card-curso{background-color:#063A6A;background-image:linear-gradient(180deg,rgba(0,16,34,.18) 0%,rgba(0,18,38,.3) 55%,rgba(2,14,30,.55) 100%),url("card-banner.webp");background-size:cover;background-position:left center;background-repeat:no-repeat;box-shadow:0 12px 28px -16px rgba(0,31,66,.65)}
+.card-curso:hover{box-shadow:0 22px 38px -18px rgba(0,31,66,.78)}
 </style>
 </head>
 
@@ -62,9 +75,7 @@ body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvet
   </div>
 </header>
 
-<section class="relative overflow-hidden bg-gradient-to-br from-senaiBlue via-[#00356b] to-[#004f96] text-white">
-  <div class="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/5"></div>
-  <div class="pointer-events-none absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-senaiRed/10"></div>
+<section class="hero-bg relative overflow-hidden text-white">
   <div class="relative mx-auto w-full max-w-7xl px-4 pb-8 pt-8 sm:px-6 sm:pb-12 sm:pt-12 lg:px-8">
     <span class="inline-flex items-center gap-2 rounded-full bg-senaiRed px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white">Qualificação profissional</span>
     <h1 class="mt-4 max-w-3xl text-3xl font-extrabold leading-[1.15] tracking-tight sm:text-4xl lg:text-5xl">Cursos gratuitos para você começar na indústria</h1>
@@ -137,8 +148,8 @@ body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvet
   </div>
 </main>
 
-<footer class="mt-auto bg-senaiBlueDark text-blue-100">
-  <div class="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+<footer class="footer-bg relative mt-auto flex flex-col justify-center overflow-hidden text-blue-100">
+  <div class="relative mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-14 lg:px-8">
     <div class="grid gap-8 sm:grid-cols-3">
       <div>
         <div class="inline-block rounded-lg bg-white px-3 py-2"><span class="block text-lg font-black leading-none tracking-tight text-senaiRed">SENAI</span></div>
@@ -280,6 +291,35 @@ body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvet
   </div>
 </div>
 
+<div id="modal-sobre" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/65 p-3 backdrop-blur-sm sm:p-6">
+  <div id="modal-sobre-painel" role="dialog" aria-modal="true" aria-labelledby="sobre-titulo" class="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+    <div class="h-1.5 shrink-0 bg-senaiRed"></div>
+    <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
+      <div class="min-w-0">
+        <p class="text-[11px] font-bold uppercase tracking-[.16em] text-senaiRed">Sobre o curso</p>
+        <h2 id="sobre-titulo" class="mt-1 text-lg font-extrabold leading-snug text-slate-900 sm:text-xl">Curso</h2>
+        <p id="sobre-meta" class="mt-1 text-xs font-semibold text-slate-500">SENAI · Ribas do Rio Pardo</p>
+      </div>
+      <button type="button" id="fechar-sobre" aria-label="Fechar" class="-mr-1 shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+      <dl id="sobre-fatos" class="grid gap-2.5 sm:grid-cols-3"></dl>
+      <div id="sobre-texto" class="mt-5 space-y-3 text-[15px] leading-relaxed text-slate-600"></div>
+      <div id="sobre-aprender-wrap" class="mt-5 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">O que você vai aprender</p>
+        <ul id="sobre-aprender" class="mt-3 space-y-2 text-sm leading-relaxed text-slate-700"></ul>
+      </div>
+    </div>
+
+    <div class="flex shrink-0 justify-end border-t border-slate-200 bg-slate-50 px-5 py-3 sm:px-6">
+      <button type="button" id="sobre-fechar-btn" class="w-full rounded-xl bg-senaiRed px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 sm:w-auto">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <noscript>
   <div class="bg-amber-100 px-4 py-3 text-center text-sm font-semibold text-amber-900">Ative o JavaScript do navegador para ver os cursos e fazer sua inscrição.</div>
 </noscript>
@@ -321,8 +361,10 @@ let ordenacao = 'inicio';
 let cursoSelecionado = null;
 let enviando = false;
 let focoAnterior = null;
+let focoSobreAnterior = null;
 
 const modal = $('modal');
+const modalSobre = $('modal-sobre');
 const grid = $('course-grid');
 
 const ICONES = {
@@ -344,6 +386,98 @@ function iconeDoCurso(nome) {
   return ICONES.livro;
 }
 
+/* Descrição padrão do prospecto para os cursos já publicados.
+   Serve de modelo até a secretaria preencher a coluna "Sobre o Curso" na planilha.
+   Linhas iniciadas com "-" viram tópicos de "O que você vai aprender". */
+const DESCRICOES_PADRAO = [
+  {
+    teste: /marketing pessoal/i,
+    texto: `Curso para quem quer construir uma imagem profissional forte e coerente, no trabalho e nas redes sociais. Você aprende a se apresentar, a comunicar seus resultados e a usar a marca pessoal para conquistar oportunidades.
+
+- Definir sua marca pessoal e seu posicionamento profissional
+- Preparar currículo e perfil profissional que chamem atenção
+- Comunicar-se com clareza em entrevistas e apresentações
+- Cuidar da imagem e da postura no ambiente de trabalho`
+  },
+  {
+    teste: /atendimento ao cliente/i,
+    texto: `Mostra como receber, ouvir e resolver as necessidades do cliente com cordialidade e eficiência. Indicado para quem já trabalha ou quer trabalhar em lojas, recepções, centrais de atendimento e demais áreas de serviços.
+
+- Aplicar técnicas de escuta ativa e comunicação clara
+- Lidar com reclamações e clientes insatisfeitos sem conflito
+- Organizar o atendimento presencial e pelos outros canais
+- Registrar solicitações e acompanhar cada caso até a solução`
+  },
+  {
+    teste: /atendimento ao cidad[aã]o/i,
+    texto: `Voltado ao atendimento no setor público, apresenta práticas para receber o cidadão com respeito, agilidade e transparência. Trabalha postura, linguagem e organização do fluxo de atendimento.
+
+- Receber o cidadão com clareza, respeito e empatia
+- Orientar sobre documentos, prazos e serviços disponíveis
+- Organizar filas, prioridades e encaminhamentos
+- Registrar atendimentos e dar retorno ao cidadão`
+  },
+  {
+    teste: /inser[cç][aã]o no trabalho/i,
+    texto: `Ajuda quem busca o primeiro emprego ou uma recolocação a entender o mercado e a se preparar para o processo seletivo. Vai do currículo à entrevista, com orientações práticas de comportamento e comunicação.
+
+- Montar um currículo objetivo e adequado à vaga
+- Preparar-se para entrevistas e dinâmicas de grupo
+- Entender direitos e deveres básicos do trabalhador
+- Criar uma rotina de busca e acompanhamento de vagas`
+  },
+  {
+    teste: /ind[uú]stria 4\.0/i,
+    texto: `Apresenta, de forma acessível, as tecnologias que estão mudando a indústria: automação, internet das coisas, dados e inteligência artificial. Ideal para quem quer entender o novo cenário antes de se especializar.
+
+- Reconhecer as principais tecnologias da Indústria 4.0
+- Entender como automação e dados mudam a produção
+- Identificar as novas funções e competências do setor
+- Avaliar oportunidades de qualificação na área`
+  },
+  {
+    teste: /intelig[eê]ncia artificial/i,
+    texto: `Um panorama prático de como a inteligência artificial é usada no trabalho hoje. Você conhece ferramentas, vê exemplos reais e entende o que muda — e o que não muda — na rotina profissional.
+
+- Entender o que é inteligência artificial na prática
+- Conhecer ferramentas de IA aplicadas ao trabalho
+- Usar IA para ganhar produtividade com responsabilidade
+- Reconhecer limites, riscos e cuidados no uso`
+  },
+  {
+    teste: /gest[aã]o de mudan[cç]as/i,
+    texto: `Mostra como conduzir mudanças em equipes e processos sem gerar resistência desnecessária. Útil para quem lidera pessoas ou participa de projetos de melhoria dentro da empresa.
+
+- Entender por que as pessoas resistem a mudanças
+- Planejar a comunicação de uma mudança
+- Envolver a equipe e reduzir conflitos
+- Acompanhar resultados e ajustar o plano`
+  },
+  {
+    teste: /assistente de produ[cç][aã]o/i,
+    texto: `Formação completa para atuar na linha de produção: organização, qualidade, segurança e ferramentas básicas da indústria. A carga horária maior inclui prática e prepara o aluno para as rotinas de uma fábrica.
+
+- Executar tarefas de produção seguindo procedimentos e metas
+- Aplicar controle de qualidade e organização do posto de trabalho
+- Respeitar as normas de segurança e de meio ambiente
+- Usar ferramentas e equipamentos básicos da produção`
+  },
+  {
+    teste: /ind[uú]stria avan[cç]ada/i,
+    texto: `Apresenta os conceitos e as tecnologias da indústria avançada, conectando automação, dados e processos produtivos. Indicado para quem quer se atualizar e enxergar novas carreiras no setor.
+
+- Entender o fluxo de uma produção conectada
+- Conhecer sensores, automação e coleta de dados
+- Identificar melhorias e desperdícios no processo
+- Relacionar tecnologia e carreira na indústria`
+  }
+];
+
+function descricaoPadrao(nome) {
+  const achado = DESCRICOES_PADRAO.find((d) => d.teste.test(nome));
+  return achado ? achado.texto : '';
+}
+
 function normalizar(item) {
   const nome = texto(item.curso ?? item.Curso);
   if (!nome) return null;
@@ -363,6 +497,7 @@ function normalizar(item) {
     preench: Math.max(0, preench),
     restantes: Math.max(0, total - preench),
     linkGrupo: texto(item.linkGrupo ?? item['Link do Grupo']),
+    sobre: texto(item.sobre ?? item['Sobre o Curso']),
     encerrado: !!(termino && termino < hoje)
   };
 }
@@ -471,26 +606,34 @@ function cardHTML(c, indice) {
   const periodo = (c.inicio || c.termino) ? fmtData(c.inicio) + ' a ' + fmtData(c.termino) : 'Data de início a definir';
   const vagasTexto = c.total > 0 ? c.preench + ' de ' + c.total + ' vagas preenchidas' : 'Vagas a definir';
 
-  return '<article class="group flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-xl hover:ring-slate-300 animate-fade-up" style="animation-delay:' + Math.min(indice * 45, 400) + 'ms">'
+  const textoDoCurso = c.sobre || descricaoPadrao(c.nome);
+  const temSobre = !!textoDoCurso;
+  const avisoSobre = temSobre ? 'Ver detalhes do curso' : 'Detalhes do curso ainda não cadastrados';
+
+  return '<article class="card-curso group flex flex-col overflow-hidden rounded-2xl ring-1 ring-white/15 transition hover:-translate-y-0.5 hover:ring-white/30 animate-fade-up" style="animation-delay:' + Math.min(indice * 45, 400) + 'ms">'
     + '<div class="flex items-center justify-between gap-2 px-4 pt-4 sm:px-5">'
-    + '<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ' + s.cor + '"><span class="h-1.5 w-1.5 rounded-full ' + s.ponto + '"></span>' + esc(s.rotulo) + '</span>'
-    + '<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">Gratuito</span></div>'
+    + '<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide bg-white/15 text-white ring-1 ring-inset ring-white/25"><span class="h-1.5 w-1.5 rounded-full ' + s.ponto + '"></span>' + esc(s.rotulo) + '</span>'
+    + '<span class="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-200 ring-1 ring-inset ring-emerald-300/30">Gratuito</span></div>'
     + '<div class="px-4 pt-3 sm:px-5"><div class="flex items-start gap-3">'
-    + '<span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-senaiBlue/5 text-senaiBlue ring-1 ring-inset ring-senaiBlue/10"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">' + iconeDoCurso(c.nome) + '</svg></span>'
-    + '<h3 class="pt-0.5 text-base font-bold leading-snug text-slate-900 sm:text-[1.05rem]">' + esc(c.nome) + '</h3></div>'
-    + '<dl class="mt-4 space-y-2 text-sm text-slate-600">'
-    + '<div class="flex items-start gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>'
-    + '<span><span class="font-semibold text-slate-700">Carga horária:</span> ' + esc(c.carga) + '</span></div>'
-    + '<div class="flex items-start gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25M12 18.75V21M4.5 12H2.25M21.75 12H19.5M18.36 5.64l-1.59 1.59M7.23 16.77l-1.59 1.59M18.36 18.36l-1.59-1.59M7.23 7.23 5.64 5.64M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z"/></svg>'
-    + '<span><span class="font-semibold text-slate-700">Turno:</span> ' + esc(c.turno) + '</span></div>'
-    + '<div class="flex items-start gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5A2.25 2.25 0 0 1 5.25 5.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>'
-    + '<span><span class="font-semibold text-slate-700">Período:</span> ' + esc(periodo) + '</span></div></dl></div>'
+    + '<span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-white ring-1 ring-inset ring-white/20"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true">' + iconeDoCurso(c.nome) + '</svg></span>'
+    + '<h3 class="pt-0.5 text-base font-bold leading-snug text-white sm:text-[1.05rem]">' + esc(c.nome) + '</h3></div>'
+    + '<dl class="mt-4 space-y-2 text-sm text-white/75">'
+    + '<div class="flex items-start gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-white/50" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>'
+    + '<span><span class="font-semibold text-white/90">Carga horária:</span> ' + esc(c.carga) + '</span></div>'
+    + '<div class="flex items-start gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-white/50" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25M12 18.75V21M4.5 12H2.25M21.75 12H19.5M18.36 5.64l-1.59 1.59M7.23 16.77l-1.59 1.59M18.36 18.36l-1.59-1.59M7.23 7.23 5.64 5.64M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z"/></svg>'
+    + '<span><span class="font-semibold text-white/90">Turno:</span> ' + esc(c.turno) + '</span></div>'
+    + '<div class="flex items-start gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0 text-white/50" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5A2.25 2.25 0 0 1 5.25 5.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>'
+    + '<span><span class="font-semibold text-white/90">Período:</span> ' + esc(periodo) + '</span></div></dl></div>'
     + '<div class="mt-4 px-4 sm:px-5"><div class="mb-1.5 flex items-baseline justify-between text-xs">'
-    + '<span class="font-semibold text-slate-600">' + vagasTexto + '</span>'
-    + '<span class="font-bold ' + (c.restantes === 0 ? 'text-slate-400' : 'text-senaiBlue') + '">' + (c.total > 0 ? c.restantes + ' restantes' : '') + '</span></div>'
-    + '<div class="h-2 w-full overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full ' + s.barra + ' transition-all duration-500" style="width:' + pct + '%"></div></div></div>'
-    + '<div class="mt-auto p-4 pt-4 sm:px-5"><button type="button" data-inscrever="' + esc(chave) + '" ' + (s.pode ? '' : 'disabled') + ' class="w-full rounded-xl px-4 py-2.5 text-sm font-bold transition '
-    + (s.pode ? 'bg-senaiBlue text-white shadow-sm hover:bg-senaiBlueDark active:scale-[.99]' : 'cursor-not-allowed bg-slate-100 text-slate-400') + '">' + esc(s.cta) + '</button></div></article>';
+    + '<span class="font-semibold text-white/75">' + vagasTexto + '</span>'
+    + '<span class="font-bold ' + (c.restantes === 0 ? 'text-white/45' : 'text-white') + '">' + (c.total > 0 ? c.restantes + ' restantes' : '') + '</span></div>'
+    + '<div class="h-2 w-full overflow-hidden rounded-full bg-white/20"><div class="h-full rounded-full ' + s.barra + ' transition-all duration-500" style="width:' + pct + '%"></div></div></div>'
+    + '<div class="mt-auto space-y-2 p-4 pt-4 sm:px-5">'
+    + '<button type="button" data-sobre="' + esc(chave) + '" ' + (temSobre ? '' : 'disabled') + ' title="' + esc(avisoSobre) + '" class="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ' + (temSobre ? 'bg-senaiRed text-white shadow-sm ring-1 ring-inset ring-white/20 hover:bg-red-700 active:scale-[.99]' : 'cursor-not-allowed bg-white/10 text-white/40') + '">'
+    + '<svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 16.5v-5M12 8h.01"/></svg>'
+    + 'Sobre o curso</button>'
+    + '<button type="button" data-inscrever="' + esc(chave) + '" ' + (s.pode ? '' : 'disabled') + ' class="w-full rounded-xl px-4 py-2.5 text-sm font-bold transition '
+    + (s.pode ? 'bg-white text-senaiBlue shadow-sm hover:bg-blue-50 active:scale-[.99]' : 'cursor-not-allowed bg-white/10 text-white/40') + '">' + esc(s.cta) + '</button></div></article>';
 }
 
 function renderizar() {
@@ -504,6 +647,8 @@ function renderizar() {
 }
 
 grid.addEventListener('click', (evento) => {
+  const info = evento.target.closest('[data-sobre]');
+  if (info) { abrirSobre(info.dataset.sobre); return; }
   const botao = evento.target.closest('[data-inscrever]');
   if (botao) abrirModal(botao.dataset.inscrever);
 });
@@ -514,8 +659,12 @@ $('limpar-filtros').addEventListener('click', () => {
   montarFiltros(); renderizar();
 });
 
+function acharCurso(chave) {
+  return cursos.find((c) => String(c.id) === String(chave)) || cursos.find((c) => c.nome === chave);
+}
+
 function abrirModal(chave) {
-  const curso = cursos.find((c) => String(c.id) === String(chave)) || cursos.find((c) => c.nome === chave);
+  const curso = acharCurso(chave);
   if (!curso) return;
   cursoSelecionado = curso;
   focoAnterior = document.activeElement;
@@ -551,11 +700,64 @@ $('cancelar').addEventListener('click', fecharModal);
 $('concluir').addEventListener('click', () => { fecharModal(); carregarCursos(); });
 modal.addEventListener('click', (e) => { if (e.target === modal) fecharModal(); });
 
+function fatosSobre(curso) {
+  const periodo = (curso.inicio || curso.termino) ? fmtData(curso.inicio) + ' a ' + fmtData(curso.termino) : 'A definir';
+  const fatos = [
+    ['Carga horária', curso.carga, 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'],
+    ['Turno', curso.turno, 'M12 3v2.25M12 18.75V21M4.5 12H2.25M21.75 12H19.5M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z'],
+    ['Período', periodo, 'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5A2.25 2.25 0 0 1 5.25 5.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5']
+  ];
+  return fatos.map((f) => '<div class="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200">'
+    + '<dt class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">'
+    + '<svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="' + f[2] + '"/></svg>'
+    + esc(f[0]) + '</dt>'
+    + '<dd class="mt-1 text-sm font-semibold leading-snug text-slate-800">' + esc(f[1]) + '</dd></div>').join('');
+}
+
+function abrirSobre(chave) {
+  const curso = acharCurso(chave);
+  if (!curso) return;
+  const texto = curso.sobre || descricaoPadrao(curso.nome);
+  if (!texto) return;
+  focoSobreAnterior = document.activeElement;
+  const linhas = texto.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const topicos = linhas.filter((l) => /^[-•*]\s+/.test(l)).map((l) => l.replace(/^[-•*]\s+/, ''));
+  const paragrafos = linhas.filter((l) => !/^[-•*]\s+/.test(l));
+
+  $('sobre-titulo').textContent = curso.nome;
+  $('sobre-meta').textContent = 'Curso gratuito · SENAI Ribas do Rio Pardo';
+  $('sobre-fatos').innerHTML = fatosSobre(curso);
+  $('sobre-texto').innerHTML = paragrafos.map((p) => '<p>' + esc(p) + '</p>').join('');
+  $('sobre-aprender-wrap').classList.toggle('hidden', topicos.length === 0);
+  $('sobre-aprender').innerHTML = topicos.map((t) => '<li class="flex items-start gap-2">'
+    + '<svg class="mt-0.5 h-4 w-4 shrink-0 text-senaiRed" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>'
+    + '<span>' + esc(t) + '</span></li>').join('');
+
+  modalSobre.classList.remove('hidden');
+  modalSobre.classList.add('flex');
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => $('fechar-sobre').focus(), 60);
+}
+
+function fecharSobre() {
+  modalSobre.classList.add('hidden');
+  modalSobre.classList.remove('flex');
+  document.body.style.overflow = '';
+  if (focoSobreAnterior && typeof focoSobreAnterior.focus === 'function') focoSobreAnterior.focus();
+}
+
+$('fechar-sobre').addEventListener('click', fecharSobre);
+$('sobre-fechar-btn').addEventListener('click', fecharSobre);
+modalSobre.addEventListener('click', (e) => { if (e.target === modalSobre) fecharSobre(); });
+
 document.addEventListener('keydown', (e) => {
-  if (modal.classList.contains('hidden')) return;
-  if (e.key === 'Escape') { fecharModal(); return; }
+  const sobreAberto = !modalSobre.classList.contains('hidden');
+  const fichaAberta = !modal.classList.contains('hidden');
+  if (!sobreAberto && !fichaAberta) return;
+  if (e.key === 'Escape') { if (sobreAberto) fecharSobre(); else fecharModal(); return; }
   if (e.key === 'Tab') {
-    const focaveis = $('modal-painel').querySelectorAll('button:not([disabled]):not(.hidden), input:not([disabled]), a[href], select');
+    const painel = sobreAberto ? $('modal-sobre-painel') : $('modal-painel');
+    const focaveis = painel.querySelectorAll('button:not([disabled]):not(.hidden), input:not([disabled]), a[href], select');
     const visiveis = [...focaveis].filter((el) => el.offsetParent !== null);
     if (!visiveis.length) return;
     if (e.shiftKey && document.activeElement === visiveis[0]) { e.preventDefault(); visiveis[visiveis.length - 1].focus(); }

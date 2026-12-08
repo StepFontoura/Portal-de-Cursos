@@ -1,0 +1,1108 @@
+/**
+ * ============================================================================
+ *  PORTAL DE CURSOS — SENAI RIBAS DO RIO PARDO
+ *  Backend do portal (Google Apps Script) — v2
+ * ----------------------------------------------------------------------------
+ *  O que este script faz:
+ *   - GET  : devolve os cursos com Status "Ativo" para o site.
+ *   - POST : recebe a inscrição, cria uma pasta por aluno no Drive
+ *            (NOME - CPF), salva os 4 documentos dentro dela e grava a linha
+ *            na aba "Inscritos" logo abaixo do último inscrito.
+ *   - Menu "Portal de Cursos": configura/formata a planilha, organiza as
+ *            linhas em branco e atualiza as fórmulas.
+ *
+ *  IMPORTANTE: depois de colar este código, publique uma NOVA VERSÃO
+ *  (Implantar > Gerenciar implantações > editar > Versão: nova versão).
+ *  A URL do Web App continua a mesma.
+ * ============================================================================
+ */
+
+var CONFIG = {
+  PASTA_DESTINO_ID: '1w2gC34tAVGQBWQ5vNtSw37u4thrD5RRO',
+  ABA_CURSOS: 'Cursos',
+  ABA_INSCRITOS: 'Inscritos',
+  LIMITE_MB_ARQUIVO: 8,
+  TIPOS_PERMITIDOS: ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic'],
+  TITULO_MENU: 'Portal de Cursos',
+  COR_AZUL: '#002B5C',
+  COR_VERMELHA: '#E3000F',
+  COR_ZEBRA: '#F4F7FB'
+};
+
+// Cabeçalhos oficiais (a ordem é a que o sistema usa para gravar)
+var COLUNAS_CURSOS = ['ID', 'Curso', 'Carga Horaria', 'Inicio', 'Termino', 'Turno',
+                      'Vagas Totais', 'Vagas Preenchidas', 'Status', 'Link do Grupo',
+                      'Sobre o Curso'];
+
+var COLUNAS_INSCRITOS = ['Data', 'Curso', 'Nome', 'E-mail', 'WhatsApp', 'CPF (Numeros)',
+                         'Link Documento Identificacao', 'Link CPF', 'Link Residencia',
+                         'Link Comprovante Escolaridade', 'Ação', 'ID Curso'];
+
+// Posições (1 = coluna A)
+var C = { ID: 1, CURSO: 2, CARGA: 3, INICIO: 4, TERMINO: 5, TURNO: 6, VAGAS_TOTAIS: 7,
+          VAGAS_PREENCHIDAS: 8, STATUS: 9, LINK_GRUPO: 10, SOBRE: 11 };
+
+var I = { DATA: 1, CURSO: 2, NOME: 3, EMAIL: 4, WHATSAPP: 5, CPF: 6, LINK_DOC: 7,
+          LINK_CPF: 8, LINK_RES: 9, LINK_ESC: 10, ACAO: 11, ID_CURSO: 12 };
+
+
+/* ==========================================================================
+   1) LEITURA — o site busca a lista de cursos aqui
+   ========================================================================== */
+
+function doGet(e) {
+  try {
+    var planilha = SpreadsheetApp.getActiveSpreadsheet();
+    var abaCursos = planilha.getSheetByName(CONFIG.ABA_CURSOS);
+    var abaInscritos = planilha.getSheetByName(CONFIG.ABA_INSCRITOS);
+
+    if (!abaCursos) return resposta_({ status: 'erro', mensagem: 'A aba "Cursos" não foi encontrada na planilha.' });
+
+    var cursos = lerCursos_(abaCursos);
+    var inscricoes = lerInscricoes_(abaInscritos);
+    var nomesRepetidos = nomesRepetidos_(cursos);
+    var lista = [];
+
+    for (var i = 0; i < cursos.length; i++) {
+      var curso = cursos[i];
+      if (normalizar_(curso.status) !== 'ATIVO') continue;
+
+      var ocupadas = contarInscricoes_(inscricoes, curso, nomesRepetidos);
+      var total = parseInt(curso.vagasTotais, 10) || 0;
+      var restantes = total > 0 ? Math.max(0, total - ocupadas) : 0;
+
+      lista.push({
+        // formato novo (usado pelo site atual)
+        id: curso.id,
+        curso: curso.nome,
+        cargaHoraria: curso.carga,
+        inicio: curso.inicio,
+        termino: curso.termino,
+        turno: curso.turno,
+        vagasTotais: total,
+        vagasPreenchidas: ocupadas,
+        vagasRestantes: restantes,
+        status: curso.status,
+        linkGrupo: curso.linkGrupo,
+        sobre: curso.sobre,
+        // formato antigo (mantido para não quebrar versões em cache do site)
+        'ID': curso.id,
+        'Curso': curso.nome,
+        'Carga Horaria': curso.carga,
+        'Inicio': curso.inicio,
+        'Termino': curso.termino,
+        'Turno': curso.turno,
+        'Vagas Totais': total,
+        'Vagas Preenchidas': ocupadas,
+        'Status': curso.status,
+        'Link do Grupo': curso.linkGrupo,
+        'Sobre o Curso': curso.sobre
+      });
+    }
+
+    return resposta_({
+      status: 'sucesso',
+      atualizadoEm: new Date().toISOString(),
+      total: lista.length,
+      cursos: lista
+    });
+  } catch (erro) {
+    console.error('Falha no doGet: ' + (erro && erro.stack ? erro.stack : erro));
+    return resposta_({ status: 'erro', mensagem: 'Não foi possível carregar a lista de cursos agora.' });
+  }
+}
+
+
+/* ==========================================================================
+   2) INSCRIÇÃO — recebe os dados do site
+   ========================================================================== */
+
+function doPost(e) {
+  var trava = LockService.getScriptLock();
+
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return resposta_({ status: 'erro', codigo: 'SEM_DADOS', mensagem: 'Nenhum dado foi recebido.' });
+    }
+
+    var dados;
+    try {
+      dados = JSON.parse(e.postData.contents);
+    } catch (erroJson) {
+      return resposta_({ status: 'erro', codigo: 'JSON', mensagem: 'Os dados enviados estão em formato inválido.' });
+    }
+
+    var planilha = SpreadsheetApp.getActiveSpreadsheet();
+    var abaCursos = planilha.getSheetByName(CONFIG.ABA_CURSOS);
+    var abaInscritos = planilha.getSheetByName(CONFIG.ABA_INSCRITOS);
+    if (!abaCursos || !abaInscritos) {
+      return resposta_({ status: 'erro', codigo: 'ABA', mensagem: 'As abas "Cursos" e "Inscritos" precisam existir na planilha.' });
+    }
+
+    // Garante que as colunas novas (E-mail / Comprovante escolar / ID) existam
+    garantirEstruturaInscritos_(abaInscritos);
+
+    // ---- Validação dos dados ----
+    var nome = String(dados.nome || '').replace(/\s+/g, ' ').trim();
+    var email = String(dados.email || '').trim();
+    var cpf = apenasDigitos_(dados.cpf);
+    var whatsapp = String(dados.whatsapp || '').trim();
+
+    if (nome.length < 5 || nome.split(' ').length < 2) {
+      return resposta_({ status: 'erro', codigo: 'NOME', mensagem: 'Informe o nome completo do aluno.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(email)) {
+      return resposta_({ status: 'erro', codigo: 'EMAIL', mensagem: 'O e-mail informado não é válido.' });
+    }
+    if (!cpfValido_(cpf)) {
+      return resposta_({ status: 'erro', codigo: 'CPF', mensagem: 'O CPF informado não é válido. Confira os números.' });
+    }
+    if (apenasDigitos_(whatsapp).length < 10) {
+      return resposta_({ status: 'erro', codigo: 'WHATSAPP', mensagem: 'Informe o WhatsApp com DDD.' });
+    }
+    if (dados.aceite !== true) {
+      return resposta_({ status: 'erro', codigo: 'LGPD', mensagem: 'É necessário autorizar o uso dos dados para concluir a inscrição.' });
+    }
+
+    // ---- Curso escolhido ----
+    var cursos = lerCursos_(abaCursos);
+    var curso = encontrarCurso_(cursos, dados.idCurso, dados.curso);
+    if (!curso) {
+      return resposta_({ status: 'erro', codigo: 'CURSO', mensagem: 'O curso selecionado não foi encontrado. Atualize a página e tente novamente.' });
+    }
+    if (normalizar_(curso.status) !== 'ATIVO') {
+      return resposta_({ status: 'erro', codigo: 'CURSO_INATIVO', mensagem: 'As inscrições para este curso não estão abertas.' });
+    }
+
+    // ---- Trava: evita duas inscrições simultâneas na última vaga ----
+    trava.waitLock(30000);
+    var inscricoes = lerInscricoes_(abaInscritos);
+    var nomesRepetidos = nomesRepetidos_(cursos);
+
+    // Duplicidade (mesmo CPF no mesmo curso)
+    for (var k = 0; k < inscricoes.length; k++) {
+      var linhaInscrito = inscricoes[k];
+      if (apenasDigitos_(linhaInscrito.cpf) !== cpf) continue;
+      var mesmoCurso = String(linhaInscrito.idCurso) === String(curso.id) ||
+        (String(linhaInscrito.idCurso) === '' && normalizar_(linhaInscrito.curso) === normalizar_(curso.nome));
+      if (mesmoCurso) {
+        return resposta_({
+          status: 'erro',
+          codigo: 'DUPLICADO',
+          mensagem: 'Este CPF já possui inscrição no curso "' + curso.nome + '". Em caso de dúvida, procure a secretaria.'
+        });
+      }
+    }
+
+    // Vagas
+    var total = parseInt(curso.vagasTotais, 10) || 0;
+    var ocupadas = contarInscricoes_(inscricoes, curso, nomesRepetidos);
+    if (total > 0 && ocupadas >= total) {
+      return resposta_({ status: 'erro', codigo: 'LOTADO', mensagem: 'As vagas deste curso acabaram de ser preenchidas. Escolha outra turma.' });
+    }
+
+    // ---- Documentos ----
+    if (!dados.arquivoDoc) {
+      return resposta_({ status: 'erro', codigo: 'DOC_IDENTIDADE', mensagem: 'Envie o documento de identificação (RG ou CNH).' });
+    }
+    if (!dados.arquivoRes) {
+      return resposta_({ status: 'erro', codigo: 'DOC_RESIDENCIA', mensagem: 'Envie o comprovante de residência.' });
+    }
+    if (!dados.arquivoEsc) {
+      return resposta_({ status: 'erro', codigo: 'DOC_ESCOLARIDADE', mensagem: 'Envie o comprovante de escolaridade.' });
+    }
+
+    var linkDoc = 'Não enviado';
+    var linkCpf = 'Não enviado';
+    var linkRes = 'Não enviado';
+    var linkEsc = 'Não enviado';
+    var urlPasta = '';
+    var falhaDrive = false;
+    var base = nome + ' - ';
+
+    // Se o Drive estiver indisponível, a inscrição NÃO é perdida: a linha é
+    // gravada mesmo assim e a secretaria vê que faltam os documentos.
+    try {
+      var pasta = obterPastaDoAluno_(nome, cpf);
+      linkDoc = salvarArquivo_(pasta, dados.arquivoDoc, base + 'Identidade', dados.tipoDoc, curso.nome);
+      linkCpf = salvarArquivo_(pasta, dados.arquivoCpf, base + 'Documento CPF', dados.tipoCpf, curso.nome);
+      linkRes = salvarArquivo_(pasta, dados.arquivoRes, base + 'Residencia', dados.tipoRes, curso.nome);
+      linkEsc = salvarArquivo_(pasta, dados.arquivoEsc, base + 'Comprovante Escolar', dados.tipoEsc, curso.nome);
+      urlPasta = pasta.getUrl();
+    } catch (erroDrive) {
+      falhaDrive = true;
+      console.error('Drive indisponível: ' + (erroDrive && erroDrive.stack ? erroDrive.stack : erroDrive));
+    }
+
+    // ---- Gravação da linha (logo abaixo do último inscrito) ----
+    var linha = proximaLinhaLivre_(abaInscritos);
+
+    abaInscritos.getRange(linha, 1, 1, 6).setValues([[
+      new Date(), curso.nome, nome, email, whatsapp, cpf
+    ]]);
+
+    definirLink_(abaInscritos, linha, I.LINK_DOC, linkDoc, 'Identidade');
+    definirLink_(abaInscritos, linha, I.LINK_CPF, linkCpf, 'CPF');
+    definirLink_(abaInscritos, linha, I.LINK_RES, linkRes, 'Residência');
+    definirLink_(abaInscritos, linha, I.LINK_ESC, linkEsc, 'Escolaridade');
+    abaInscritos.getRange(linha, I.ID_CURSO).setValue(curso.id);
+    aplicarAcoes_(abaInscritos, linha, linha);
+
+    formatarLinhaInscrito_(abaInscritos, linha);
+    atualizarVagasPreenchidasInterno_(abaCursos, abaInscritos);
+
+    return resposta_({
+      status: 'sucesso',
+      mensagem: 'Inscrição registrada com sucesso!',
+      curso: curso.nome,
+      linkGrupo: curso.linkGrupo || '',
+      pasta: urlPasta,
+      aviso: falhaDrive
+        ? 'Sua inscrição foi registrada, mas os documentos não puderam ser anexados automaticamente. A secretaria vai entrar em contato pelo WhatsApp.'
+        : ''
+    });
+
+  } catch (erro) {
+    console.error('Falha no doPost: ' + (erro && erro.stack ? erro.stack : erro));
+    return resposta_({
+      status: 'erro',
+      codigo: 'INTERNO',
+      mensagem: 'Não foi possível concluir a inscrição agora. Tente novamente em alguns instantes ou procure a secretaria do SENAI.'
+    });
+  } finally {
+    try { trava.releaseLock(); } catch (ignorar) {}
+  }
+}
+
+
+/* ==========================================================================
+   3) MENU DA PLANILHA
+   ========================================================================== */
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu(CONFIG.TITULO_MENU)
+    .addItem('1. Configurar planilha (executar 1 vez)', 'configurarPlanilhaPortal')
+    .addItem('2. Formatar planilhas', 'formatarPlanilhas')
+    .addItem('3. Organizar inscrições (tirar linhas vazias)', 'organizarInscricoes')
+    .addItem('4. Recalcular vagas preenchidas', 'atualizarVagasPreenchidas')
+    .addSeparator()
+    .addItem('Abrir pasta de documentos no Drive', 'abrirPastaDrive')
+    .addItem('Recuperar links dos documentos do Drive', 'reconectarLinksDoDrive')
+    .addToUi();
+}
+
+/**
+ * Executa tudo o que a planilha precisa para funcionar com o portal novo.
+ * É seguro rodar mais de uma vez.
+ */
+function configurarPlanilhaPortal() {
+  var planilha = SpreadsheetApp.getActiveSpreadsheet();
+  var abaCursos = planilha.getSheetByName(CONFIG.ABA_CURSOS);
+  var abaInscritos = planilha.getSheetByName(CONFIG.ABA_INSCRITOS);
+
+  if (!abaCursos || !abaInscritos) {
+    SpreadsheetApp.getUi().alert('Crie as abas "Cursos" e "Inscritos" antes de configurar.');
+    return;
+  }
+
+  // 1. Cabeçalhos
+  abaCursos.getRange(1, 1, 1, COLUNAS_CURSOS.length).setValues([COLUNAS_CURSOS]);
+  garantirEstruturaInscritos_(abaInscritos);
+  abaInscritos.getRange(1, 1, 1, COLUNAS_INSCRITOS.length).setValues([COLUNAS_INSCRITOS]);
+
+  // 2. Preenche a coluna "ID Curso" das inscrições antigas
+  preencherIdCurso_(abaCursos, abaInscritos);
+
+  // 3. Junta as linhas em branco e reorganiza
+  organizarInscricoesInterno_(abaInscritos);
+
+  // 4. Links e ação em formato clicável
+  aplicarLinksNasLinhas_(abaInscritos);
+
+  // 5. Vagas preenchidas
+  atualizarVagasPreenchidasInterno_(abaCursos);
+
+  // 6. Aparência
+  formatarAbaCursos_(abaCursos);
+  formatarAbaInscritos_(abaInscritos);
+
+  SpreadsheetApp.getUi().alert(
+    'Planilha configurada com sucesso!\n\n' +
+    '• Colunas "E-mail", "Link Comprovante Escolaridade" e "ID Curso" verificadas.\n' +
+    '• Coluna "Sobre o Curso" (descrição do curso no site) verificada.\n' +
+    '• Linhas em branco no topo removidas.\n' +
+    '• Links dos documentos recuperados e convertidos em links clicáveis.\n' +
+    '• Vagas preenchidas recalculadas (agora em números, sem fórmulas).\n' +
+    '• Formatação aplicada (cabeçalho azul, faixa alternada, pronta para impressão).\n\n' +
+    'Agora publique o código do site como NOVA VERSÃO no Apps Script.'
+  );
+}
+
+function formatarPlanilhas() {
+  var planilha = SpreadsheetApp.getActiveSpreadsheet();
+  formatarAbaCursos_(planilha.getSheetByName(CONFIG.ABA_CURSOS));
+  formatarAbaInscritos_(planilha.getSheetByName(CONFIG.ABA_INSCRITOS));
+  planilha.toast('Planilhas formatadas.', CONFIG.TITULO_MENU, 5);
+}
+
+function organizarInscricoes() {
+  var aba = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CONFIG.ABA_INSCRITOS);
+  organizarInscricoesInterno_(aba);
+  aplicaLinksNasLinhasSeguro_(aba);
+  SpreadsheetApp.getActiveSpreadsheet().toast('Inscrições organizadas.', CONFIG.TITULO_MENU, 5);
+}
+
+function atualizarVagasPreenchidas() {
+  var planilha = SpreadsheetApp.getActiveSpreadsheet();
+  atualizarVagasPreenchidasInterno_(planilha.getSheetByName(CONFIG.ABA_CURSOS));
+  planilha.toast('Vagas preenchidas recalculadas.', CONFIG.TITULO_MENU, 5);
+}
+
+function abrirPastaDrive() {
+  if (!CONFIG.PASTA_DESTINO_ID) {
+    avisar_('Defina CONFIG.PASTA_DESTINO_ID com o ID da pasta do Drive.');
+    return '';
+  }
+  var pasta = DriveApp.getFolderById(CONFIG.PASTA_DESTINO_ID);
+  var url = pasta.getUrl();
+  avisar_('Pasta de documentos ("' + pasta.getName() + '"): ' + url);
+  return url;
+}
+
+/**
+ * Mostra a mensagem sem travar a execução: usa aviso rápido na planilha e
+ * deixa o alerta (que espera um clique) só para quando a planilha está aberta.
+ * Executando pelo editor, o alerta ficaria esperando 6 minutos e daria
+ * "Tempo máximo de execução excedido".
+ */
+function avisar_(texto) {
+  console.log(texto);
+  var planilha = null;
+  try { planilha = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (planilha) {
+    try {
+      planilha.toast(String(texto).split('\n')[0], 'Portal de Cursos', 15);
+      return;
+    } catch (e2) {}
+  }
+  try { SpreadsheetApp.getUi().alert(texto); } catch (e3) {}
+}
+
+/**
+ * Recupera os links dos documentos direto da pasta do Drive. Para cada
+ * inscrito sem link, procura a pasta do aluno (ou os arquivos com o nome dele)
+ * e religa Identidade, CPF, Residência e Comprovante de Escolaridade.
+ */
+function reconectarLinksDoDrive() {
+  var planilha = SpreadsheetApp.getActiveSpreadsheet();
+  if (!planilha) { avisar_('Abra a planilha de cursos para usar esta opção.'); return; }
+  var aba = planilha.getSheetByName(CONFIG.ABA_INSCRITOS);
+  if (!aba) { avisar_('A aba "' + CONFIG.ABA_INSCRITOS + '" não foi encontrada.'); return; }
+
+  var ultima = aba.getLastRow();
+  if (ultima < 2) { avisar_('Ainda não há inscrições na planilha.'); return; }
+  if (!CONFIG.PASTA_DESTINO_ID) { avisar_('Defina CONFIG.PASTA_DESTINO_ID.'); return; }
+
+  var raiz = DriveApp.getFolderById(CONFIG.PASTA_DESTINO_ID);
+  var pastas = listarPastas_(raiz);
+  var soltos = listarArquivos_(raiz);
+
+  var colunas = [
+    { col: I.LINK_DOC, rotulo: 'Identidade', termos: ['IDENTIDADE', 'DOCUMENTO DE IDENTIDADE', 'RG'] },
+    { col: I.LINK_CPF, rotulo: 'CPF', termos: ['CPF'] },
+    { col: I.LINK_RES, rotulo: 'Residência', termos: ['RESIDENCIA', 'ENDERECO'] },
+    { col: I.LINK_ESC, rotulo: 'Escolaridade', termos: ['ESCOLARIDADE', 'HISTORICO'] }
+  ];
+
+  var nomes = aba.getRange(2, I.NOME, ultima - 1, 1).getValues();
+  var recuperados = 0;
+  var alunos = 0;
+
+  for (var linha = 2; linha <= ultima; linha++) {
+    var nome = String(nomes[linha - 2][0] || '').trim();
+    if (!nome) continue;
+
+    var doAluno = arquivosDoAluno_(pastas, soltos, nome);
+    if (!doAluno.length) continue;
+    alunos++;
+
+    var usados = {};
+    for (var c = 0; c < colunas.length; c++) {
+      if (urlDaCelula_(aba.getRange(linha, colunas[c].col))) continue;
+      var arquivo = acharArquivo_(doAluno, colunas[c].termos);
+      if (!arquivo || usados[arquivo.url]) continue;
+      usados[arquivo.url] = true;
+      definirLink_(aba, linha, colunas[c].col, arquivo.url, colunas[c].rotulo);
+      recuperados++;
+    }
+  }
+
+  avisar_('Reconexão concluída. Alunos encontrados no Drive: ' + alunos +
+    '. Links recuperados: ' + recuperados + '.');
+}
+
+function listarPastas_(pasta) {
+  var lista = [];
+  var it = pasta.getFolders();
+  while (it.hasNext()) {
+    var sub = it.next();
+    lista.push({ chave: normalizar_(sub.getName()), pasta: sub });
+  }
+  return lista;
+}
+
+function listarArquivos_(pasta) {
+  var lista = [];
+  var it = pasta.getFiles();
+  while (it.hasNext()) {
+    var arq = it.next();
+    lista.push({ nome: normalizar_(arq.getName()), url: arq.getUrl() });
+  }
+  return lista;
+}
+
+function arquivosDoAluno_(pastas, soltos, nome) {
+  var alvo = normalizar_(nome);
+  var partes = alvo.split(' ').filter(function (p) { return p.length > 2; });
+  var combinacao = partes.length >= 2 ? partes[0] + ' ' + partes[partes.length - 1] : '';
+  var escolhida = null;
+
+  for (var i = 0; i < pastas.length; i++) {
+    if (pastas[i].chave.indexOf(alvo) !== -1) { escolhida = pastas[i].pasta; break; }
+  }
+  if (!escolhida && combinacao) {
+    for (var j = 0; j < pastas.length; j++) {
+      if (pastas[j].chave.indexOf(combinacao) !== -1) { escolhida = pastas[j].pasta; break; }
+    }
+  }
+  if (escolhida) {
+    var dentro = listarArquivos_(escolhida);
+    if (dentro.length) return dentro;
+  }
+
+  var doNome = [];
+  for (var k = 0; k < soltos.length; k++) {
+    var arquivo = soltos[k].nome;
+    if (arquivo.indexOf(alvo) !== -1 || (combinacao && arquivo.indexOf(combinacao) !== -1)) {
+      doNome.push(soltos[k]);
+    }
+  }
+  return doNome;
+}
+
+function acharArquivo_(arquivos, termos) {
+  for (var t = 0; t < termos.length; t++) {
+    for (var i = 0; i < arquivos.length; i++) {
+      if (arquivos[i].nome.indexOf(termos[t]) !== -1) return arquivos[i];
+    }
+  }
+  return null;
+}
+
+
+/* ==========================================================================
+   4) LEITORES E UTILITÁRIOS
+   ========================================================================== */
+
+function resposta_(objeto) {
+  return ContentService.createTextOutput(JSON.stringify(objeto))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function normalizar_(valor) {
+  return String(valor == null ? '' : valor)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase()
+    .replace(/[ÁÀÃÂÄ]/g, 'A')
+    .replace(/[ÉÈÊË]/g, 'E')
+    .replace(/[ÍÌÎÏ]/g, 'I')
+    .replace(/[ÓÒÕÔÖ]/g, 'O')
+    .replace(/[ÚÙÛÜ]/g, 'U')
+    .replace(/Ç/g, 'C');
+}
+
+function apenasDigitos_(valor) {
+  return String(valor == null ? '' : valor).replace(/\D+/g, '');
+}
+
+function cpfValido_(cpf) {
+  if (!cpf || cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
+  var soma = 0, i;
+  for (i = 0; i < 9; i++) soma += parseInt(cpf.charAt(i), 10) * (10 - i);
+  var dv1 = (soma * 10) % 11;
+  if (dv1 === 10) dv1 = 0;
+  if (dv1 !== parseInt(cpf.charAt(9), 10)) return false;
+  soma = 0;
+  for (i = 0; i < 10; i++) soma += parseInt(cpf.charAt(i), 10) * (11 - i);
+  var dv2 = (soma * 10) % 11;
+  if (dv2 === 10) dv2 = 0;
+  return dv2 === parseInt(cpf.charAt(10), 10);
+}
+
+function formatarCpf_(cpf) {
+  var d = apenasDigitos_(cpf);
+  if (d.length !== 11) return d;
+  return d.substr(0, 3) + '.' + d.substr(3, 3) + '.' + d.substr(6, 3) + '-' + d.substr(9, 2);
+}
+
+function dataParaTexto_(valor) {
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    return Utilities.formatDate(valor, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  return String(valor == null ? '' : valor).trim();
+}
+
+function lerCursos_(aba) {
+  var dados = aba.getDataRange().getValues();
+  if (dados.length < 2) return [];
+  var cabecalhos = mapearCabecalhos_(dados[0]);
+  var cursos = [];
+
+  for (var i = 1; i < dados.length; i++) {
+    var linha = dados[i];
+    var nome = String(valorDaColuna_(linha, cabecalhos, 'Curso') || '').trim();
+    if (!nome) continue; // ignora linhas vazias no meio da planilha
+
+    cursos.push({
+      linha: i + 1,
+      id: String(valorDaColuna_(linha, cabecalhos, 'ID') || '').trim(),
+      nome: nome,
+      carga: String(valorDaColuna_(linha, cabecalhos, 'Carga Horaria') || '').trim(),
+      inicio: dataParaTexto_(valorDaColuna_(linha, cabecalhos, 'Inicio')),
+      termino: dataParaTexto_(valorDaColuna_(linha, cabecalhos, 'Termino')),
+      turno: String(valorDaColuna_(linha, cabecalhos, 'Turno') || '').trim(),
+      vagasTotais: valorDaColuna_(linha, cabecalhos, 'Vagas Totais'),
+      vagasPreenchidas: valorDaColuna_(linha, cabecalhos, 'Vagas Preenchidas'),
+      status: String(valorDaColuna_(linha, cabecalhos, 'Status') || '').trim(),
+      linkGrupo: String(valorDaColuna_(linha, cabecalhos, 'Link do Grupo') || '').trim(),
+      sobre: String(valorDaColuna_(linha, cabecalhos, 'Sobre o Curso') || '').trim()
+    });
+  }
+  return cursos;
+}
+
+function lerInscricoes_(aba) {
+  if (!aba) return [];
+  var ultima = aba.getLastRow();
+  if (ultima < 2) return [];
+
+  var dados = aba.getRange(2, 1, ultima - 1, Math.max(aba.getLastColumn(), COLUNAS_INSCRITOS.length)).getValues();
+  var cabecalhos = mapearCabecalhos_(aba.getRange(1, 1, 1, Math.max(aba.getLastColumn(), 1)).getValues()[0]);
+  var lista = [];
+
+  for (var i = 0; i < dados.length; i++) {
+    var linha = dados[i];
+    var nome = String(valorDaColuna_(linha, cabecalhos, 'Nome') || '').trim();
+    if (!nome) continue;
+
+    var curso = String(valorDaColuna_(linha, cabecalhos, 'Curso') || '').trim();
+    var id = String(valorDaColuna_(linha, cabecalhos, 'ID Curso') || '').trim();
+
+    lista.push({
+      linha: i + 2,
+      curso: curso,
+      nome: nome,
+      cpf: apenasDigitos_(valorDaColuna_(linha, cabecalhos, 'CPF (Numeros)')),
+      idCurso: id
+    });
+  }
+  return lista;
+}
+
+function mapearCabecalhos_(linhaCabecalho) {
+  var mapa = {};
+  for (var i = 0; i < linhaCabecalho.length; i++) {
+    var chave = normalizar_(linhaCabecalho[i]);
+    if (chave) mapa[chave] = i;
+  }
+  return mapa;
+}
+
+function valorDaColuna_(linha, cabecalhos, nome) {
+  var indice = cabecalhos[normalizar_(nome)];
+  return indice === undefined ? '' : linha[indice];
+}
+
+function nomesRepetidos_(cursos) {
+  var contagem = {};
+  for (var i = 0; i < cursos.length; i++) {
+    var chave = normalizar_(cursos[i].nome);
+    contagem[chave] = (contagem[chave] || 0) + 1;
+  }
+  var repetidos = {};
+  for (var nome in contagem) {
+    if (contagem[nome] > 1) repetidos[nome] = true;
+  }
+  return repetidos;
+}
+
+function contarInscricoes_(inscricoes, curso, nomesRepetidos) {
+  // Se houver duas turmas com o mesmo nome, usamos o ID para não misturar.
+  var usarId = nomesRepetidos && nomesRepetidos[normalizar_(curso.nome)] === true;
+  var total = 0;
+
+  for (var i = 0; i < inscricoes.length; i++) {
+    var insc = inscricoes[i];
+    if (usarId && String(insc.idCurso) !== '') {
+      if (String(insc.idCurso) === String(curso.id)) total++;
+    } else if (normalizar_(insc.curso) === normalizar_(curso.nome)) {
+      total++;
+    }
+  }
+  return total;
+}
+
+function encontrarCurso_(cursos, idCurso, nomeCurso) {
+  var id = String(idCurso == null ? '' : idCurso).trim();
+  var i;
+
+  if (id) {
+    for (i = 0; i < cursos.length; i++) {
+      if (String(cursos[i].id) === id) return cursos[i];
+    }
+  }
+  var nome = normalizar_(nomeCurso);
+  if (nome) {
+    for (i = 0; i < cursos.length; i++) {
+      if (normalizar_(cursos[i].nome) === nome) return cursos[i];
+    }
+  }
+  return null;
+}
+
+/**
+ * Primeira linha livre abaixo do último inscrito — resolve o problema das
+ * inscrições caírem lá embaixo, depois de dezenas de linhas em branco.
+ */
+function proximaLinhaLivre_(aba) {
+  var ultima = aba.getLastRow();
+  if (ultima < 2) return 2;
+
+  var nomes = aba.getRange(2, I.NOME, ultima - 1, 1).getValues();
+  for (var i = 0; i < nomes.length; i++) {
+    if (String(nomes[i][0] || '').trim() === '') return i + 2;
+  }
+  return ultima + 1;
+}
+
+
+/* ==========================================================================
+   5) ARQUIVOS NO DRIVE
+   ========================================================================== */
+
+/** Cria (ou reaproveita) a pasta "NOME COMPLETO - 000.000.000-00". */
+function obterPastaDoAluno_(nome, cpf) {
+  var raiz = DriveApp.getFolderById(CONFIG.PASTA_DESTINO_ID);
+  var nomePasta = limitarTexto_(nome, 60) + ' - ' + formatarCpf_(cpf);
+
+  var pastas = raiz.getFoldersByName(nomePasta);
+  if (pastas.hasNext()) return pastas.next();
+
+  return raiz.createFolder(nomePasta);
+}
+
+/** Salva um arquivo base64 dentro da pasta do aluno, com extensão correta. */
+function salvarArquivo_(pasta, dadosBase64, nomeBase, mimeInformado, cursoNome) {
+  if (!dadosBase64) return 'Não enviado';
+
+  var partes = String(dadosBase64).split(',');
+  if (partes.length < 2) throw new Error('O arquivo "' + nomeBase + '" chegou corrompido.');
+
+  var mime = mimeInformado || '';
+  var encontrado = partes[0].match(/data:([^;]+);base64/);
+  if (encontrado) mime = encontrado[1];
+
+  var bytes = Utilities.base64Decode(partes[1]);
+  var limite = CONFIG.LIMITE_MB_ARQUIVO * 1024 * 1024;
+  if (bytes.length > limite) {
+    throw new Error('O arquivo "' + nomeBase + '" tem ' + (bytes.length / 1048576).toFixed(1) +
+      ' MB e passou do limite de ' + CONFIG.LIMITE_MB_ARQUIVO + ' MB.');
+  }
+
+  var extensao = extensaoPorMime_(mime);
+  var nomeArquivo = limitarTexto_(nomeBase, 80) + extensao;
+
+  if (pasta.getFilesByName(nomeArquivo).hasNext()) {
+    nomeArquivo = limitarTexto_(nomeBase, 60) + ' - ' + limitarTexto_(cursoNome, 40) + extensao;
+  }
+  var contador = 2;
+  var candidato = nomeArquivo;
+  while (pasta.getFilesByName(candidato).hasNext()) {
+    candidato = nomeArquivo.replace(/(\.[^.]+)$/, '') + ' (' + contador + ')' + extensao;
+    contador++;
+  }
+
+  var blob = Utilities.newBlob(bytes, mime || 'application/octet-stream', candidato);
+  return pasta.createFile(blob).getUrl();
+}
+
+function extensaoPorMime_(mime) {
+  var mapa = {
+    'application/pdf': '.pdf',
+    'image/jpeg': '.jpg',
+    'image/jpg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'image/heic': '.heic'
+  };
+  return mapa[String(mime || '').toLowerCase()] || '';
+}
+
+function limitarTexto_(texto, limite) {
+  return String(texto == null ? '' : texto)
+    .replace(/[\\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .substring(0, limite);
+}
+
+
+/* ==========================================================================
+   6) LINKS, FÓRMULAS E ESTRUTURA
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   LINKS: texto rico em vez de =HYPERLINK()
+   Fórmulas gravadas por script usam o separador de argumentos da planilha
+   ("," em inglês, ";" em português). Como esta planilha está em português,
+   as fórmulas com vírgula viravam "#ERROR!" e as URLs se perdiam. O texto
+   rico é clicável, mostra rótulo curto, imprime limpo e não depende de locale.
+   -------------------------------------------------------------------------- */
+
+/** Grava a URL como link clicável com rótulo curto. */
+function definirLink_(aba, linha, coluna, url, rotulo) {
+  var celula = aba.getRange(linha, coluna);
+  if (!url || url === 'Não enviado') {
+    celula.setValue('Não enviado');
+    return;
+  }
+  celula.setRichTextValue(
+    SpreadsheetApp.newRichTextValue().setText(rotulo).setLinkUrl(url).build()
+  );
+}
+
+/**
+ * Descobre a URL de uma célula — inclusive quando ela ficou com uma fórmula
+ * quebrada (=HYPERLINK("https://...","Identidade")). É assim que os links
+ * das inscrições antigas são recuperados.
+ */
+function urlDaCelula_(celula) {
+  var rico = celula.getRichTextValue();
+  if (rico && rico.getLinkUrl()) return rico.getLinkUrl();
+
+  var formula = celula.getFormula();
+  if (formula) {
+    var achado = formula.match(/HYPERLINK\(\s*"([^"]+)"/i) || formula.match(/"(https?:\/\/[^"]+)"/i);
+    if (achado) return achado[1];
+  }
+
+  var valor = String(celula.getValue() == null ? '' : celula.getValue()).trim();
+  if (valor.indexOf('http') === 0) return valor;
+  return '';
+}
+
+/** Recupera/converte os links dos 4 documentos da aba Inscritos. */
+function aplicarLinksNasLinhas_(aba) {
+  if (!aba) return;
+  var ultima = aba.getLastRow();
+  if (ultima < 2) return;
+
+  var colunas = [
+    { col: I.LINK_DOC, rotulo: 'Identidade' },
+    { col: I.LINK_CPF, rotulo: 'CPF' },
+    { col: I.LINK_RES, rotulo: 'Residência' },
+    { col: I.LINK_ESC, rotulo: 'Escolaridade' }
+  ];
+  var nomes = aba.getRange(2, I.NOME, ultima - 1, 1).getValues();
+
+  for (var i = 0; i < colunas.length; i++) {
+    for (var linha = 2; linha <= ultima; linha++) {
+      var celula = aba.getRange(linha, colunas[i].col);
+      if (String(nomes[linha - 2][0] || '').trim() === '') {
+        if (String(celula.getValue() || '').trim() !== '') celula.setValue('');
+        continue;
+      }
+      definirLink_(aba, linha, colunas[i].col, urlDaCelula_(celula), colunas[i].rotulo);
+    }
+  }
+
+  aplicarAcoes_(aba, 2, ultima);
+}
+
+/** Coluna "Ação": link do WhatsApp com a mensagem de boas-vindas (+ grupo). */
+function aplicarAcoes_(aba, primeira, ultima) {
+  if (!aba) return;
+  primeira = primeira || 2;
+  if (!ultima || ultima < primeira) return;
+
+  var abaCursos = aba.getParent().getSheetByName(CONFIG.ABA_CURSOS);
+  var mapa = {};
+  if (abaCursos) {
+    var cursos = lerCursos_(abaCursos);
+    for (var i = 0; i < cursos.length; i++) mapa[normalizar_(cursos[i].nome)] = cursos[i].linkGrupo;
+  }
+
+  var dados = aba.getRange(primeira, I.CURSO, ultima - primeira + 1, I.WHATSAPP - I.CURSO + 1).getValues();
+
+  for (var j = 0; j < dados.length; j++) {
+    var linha = primeira + j;
+    var curso = String(dados[j][I.CURSO - I.CURSO] || '').trim();
+    var nome = String(dados[j][I.NOME - I.CURSO] || '').trim();
+    var zap = apenasDigitos_(dados[j][I.WHATSAPP - I.CURSO]);
+    var celula = aba.getRange(linha, I.ACAO);
+
+    if (!nome) { celula.setValue(''); continue; }
+    if (!zap) { celula.setValue('Sem WhatsApp'); continue; }
+
+    var texto = 'Olá, ' + nome.split(' ')[0] + '! Sua inscrição no curso ' + curso +
+      ' no SENAI Ribas do Rio Pardo foi registrada.';
+    var grupo = mapa[normalizar_(curso)] || '';
+    if (grupo) texto += ' Entre no grupo da turma: ' + grupo;
+
+    celula.setRichTextValue(
+      SpreadsheetApp.newRichTextValue()
+        .setText('Enviar boas-vindas')
+        .setLinkUrl('https://wa.me/55' + zap + '?text=' + encodeURIComponent(texto))
+        .build()
+    );
+  }
+}
+
+function aplicaLinksNasLinhasSeguro_(aba) {
+  try { aplicarLinksNasLinhas_(aba); } catch (erro) {}
+}
+
+/** Cria as colunas "E-mail", "Link Comprovante Escolaridade" e "ID Curso". */
+function garantirEstruturaInscritos_(aba) {
+  if (!aba) return;
+  inserirColunaSeFaltar_(aba, 'E-mail', I.EMAIL);
+  inserirColunaSeFaltar_(aba, 'Link Comprovante Escolaridade', I.LINK_ESC);
+  inserirColunaSeFaltar_(aba, 'ID Curso', I.ID_CURSO);
+}
+
+function inserirColunaSeFaltar_(aba, nome, posicao) {
+  var ultimaColuna = Math.max(aba.getLastColumn(), 1);
+  var cabecalhos = aba.getRange(1, 1, 1, ultimaColuna).getValues()[0];
+  for (var i = 0; i < cabecalhos.length; i++) {
+    if (normalizar_(cabecalhos[i]) === normalizar_(nome)) return false;
+  }
+  aba.insertColumnBefore(posicao);
+  aba.getRange(1, posicao).setValue(nome);
+  return true;
+}
+
+/** Completa a coluna "ID Curso" das inscrições antigas, pelo nome do curso. */
+function preencherIdCurso_(abaCursos, abaInscritos) {
+  var cursos = lerCursos_(abaCursos);
+  var mapa = {};
+  for (var i = 0; i < cursos.length; i++) {
+    mapa[normalizar_(cursos[i].nome)] = cursos[i].id;
+  }
+
+  var ultima = abaInscritos.getLastRow();
+  if (ultima < 2) return;
+
+  var nomes = abaInscritos.getRange(2, I.CURSO, ultima - 1, 1).getValues();
+  var ids = [];
+  for (var j = 0; j < nomes.length; j++) {
+    var chave = normalizar_(nomes[j][0]);
+    ids.push([chave && mapa[chave] !== undefined ? mapa[chave] : '']);
+  }
+  abaInscritos.getRange(2, I.ID_CURSO, ids.length, 1).setValues(ids);
+}
+
+/**
+ * Recalcula "Vagas Preenchidas" com NÚMEROS (sem fórmula).
+ * Fórmulas gravadas por script usam o separador da planilha; em português é
+ * ";" e não ",", o que gerava "#ERROR!" e derrubava os contadores do site.
+ */
+function atualizarVagasPreenchidasInterno_(abaCursos, abaInscritos) {
+  if (!abaCursos) return;
+  abaInscritos = abaInscritos || abaCursos.getParent().getSheetByName(CONFIG.ABA_INSCRITOS);
+
+  var ultima = abaCursos.getLastRow();
+  if (ultima < 2) return;
+
+  var cursos = lerCursos_(abaCursos);
+  var inscricoes = lerInscricoes_(abaInscritos);
+  var repetidos = nomesRepetidos_(cursos);
+  var valores = [];
+
+  for (var linha = 2; linha <= ultima; linha++) {
+    var curso = null;
+    for (var i = 0; i < cursos.length; i++) {
+      if (cursos[i].linha === linha) { curso = cursos[i]; break; }
+    }
+    valores.push([curso ? contarInscricoes_(inscricoes, curso, repetidos) : '']);
+  }
+
+  abaCursos.getRange(2, C.VAGAS_PREENCHIDAS, valores.length, 1).setValues(valores);
+}
+
+/** Move as inscrições para cima, eliminando as linhas em branco do topo. */
+function organizarInscricoesInterno_(aba) {
+  if (!aba) return;
+  var ultima = aba.getLastRow();
+  if (ultima < 2) return;
+
+  var largura = Math.max(aba.getLastColumn(), COLUNAS_INSCRITOS.length);
+  var faixa = aba.getRange(2, 1, ultima - 1, largura);
+  // Texto rico: preserva os links dos documentos ao reorganizar as linhas.
+  var ricos = faixa.getRichTextValues();
+
+  var comDados = [];
+  for (var i = 0; i < ricos.length; i++) {
+    var nome = ricos[i][I.NOME - 1] ? String(ricos[i][I.NOME - 1].getText() || '') : '';
+    if (nome.trim() !== '') comDados.push(ricos[i]);
+  }
+
+  faixa.clearContent();
+  if (!comDados.length) return;
+
+  aba.getRange(2, 1, comDados.length, largura).setRichTextValues(comDados);
+}
+
+
+/* ==========================================================================
+   7) FORMATAÇÃO (também vale para impressão)
+   ========================================================================== */
+
+function formatarAbaCursos_(aba) {
+  if (!aba) return;
+  var ultima = Math.max(aba.getLastRow(), 2);
+  var largura = COLUNAS_CURSOS.length;
+
+  aba.getRange(1, 1, 1, largura)
+    .setValues([COLUNAS_CURSOS])
+    .setBackground(CONFIG.COR_AZUL)
+    .setFontColor('#FFFFFF')
+    .setFontWeight('bold')
+    .setFontSize(10)
+    .setFontFamily('Arial')
+    .setHorizontalAlignment('center')
+    .setVerticalAlignment('middle')
+    .setWrap(true);
+
+  aba.setFrozenRows(1);
+  aba.setRowHeight(1, 36);
+
+  var larguras = [50, 300, 110, 100, 100, 230, 90, 120, 90, 250, 420];
+  for (var i = 0; i < larguras.length; i++) aba.setColumnWidth(i + 1, larguras[i]);
+
+  var corpo = aba.getRange(2, 1, Math.max(ultima - 1, 1), largura);
+  corpo.setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle').setWrap(true);
+
+  aba.getRange(2, C.INICIO, Math.max(ultima - 1, 1), 2).setNumberFormat('dd/MM/yyyy').setHorizontalAlignment('center');
+  aba.getRange(2, C.VAGAS_TOTAIS, Math.max(ultima - 1, 1), 2).setNumberFormat('0').setHorizontalAlignment('center');
+  aba.getRange(2, C.STATUS, Math.max(ultima - 1, 1), 1).setHorizontalAlignment('center');
+  aba.getRange(2, C.ID, Math.max(ultima - 1, 1), 1).setHorizontalAlignment('center');
+
+  aplicarZebra_(aba, ultima, largura);
+  aplicarValidacoes_(aba, ultima);
+  aplicarBordas_(aba, ultima, largura);
+}
+
+function formatarAbaInscritos_(aba) {
+  if (!aba) return;
+  var ultima = Math.max(aba.getLastRow(), 2);
+  var largura = COLUNAS_INSCRITOS.length;
+
+  aba.getRange(1, 1, 1, largura)
+    .setValues([COLUNAS_INSCRITOS])
+    .setBackground(CONFIG.COR_AZUL)
+    .setFontColor('#FFFFFF')
+    .setFontWeight('bold')
+    .setFontSize(10)
+    .setFontFamily('Arial')
+    .setHorizontalAlignment('center')
+    .setVerticalAlignment('middle')
+    .setWrap(true);
+
+  aba.setFrozenRows(1);
+  aba.setRowHeight(1, 40);
+
+  var larguras = [130, 230, 220, 210, 130, 130, 105, 80, 105, 130, 150, 80];
+  for (var i = 0; i < larguras.length; i++) aba.setColumnWidth(i + 1, larguras[i]);
+
+  var corpo = aba.getRange(2, 1, Math.max(ultima - 1, 1), largura);
+  corpo.setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle').setWrap(false);
+
+  aba.getRange(2, I.DATA, Math.max(ultima - 1, 1), 1).setNumberFormat('dd/MM/yyyy HH:mm').setHorizontalAlignment('center');
+  aba.getRange(2, I.CPF, Math.max(ultima - 1, 1), 1).setNumberFormat('@').setHorizontalAlignment('center');
+  aba.getRange(2, I.LINK_DOC, Math.max(ultima - 1, 1), 5).setHorizontalAlignment('center');
+  aba.getRange(2, I.ID_CURSO, Math.max(ultima - 1, 1), 1).setHorizontalAlignment('center');
+
+  aplicarZebra_(aba, ultima, largura);
+  aplicarBordas_(aba, ultima, largura);
+}
+
+/** Formatação aplicada em cada nova linha gravada pelo site. */
+function formatarLinhaInscrito_(aba, linha) {
+  var faixa = aba.getRange(linha, 1, 1, COLUNAS_INSCRITOS.length);
+  faixa.setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
+  faixa.setBorder(true, true, true, true, true, true, '#D0D7E2', SpreadsheetApp.BorderStyle.SOLID);
+  faixa.setBackground(linha % 2 === 0 ? CONFIG.COR_ZEBRA : '#FFFFFF');
+  aba.getRange(linha, I.DATA).setNumberFormat('dd/MM/yyyy HH:mm').setHorizontalAlignment('center');
+  aba.getRange(linha, I.CPF).setNumberFormat('@').setHorizontalAlignment('center');
+  aba.getRange(linha, I.LINK_DOC, 1, 5).setHorizontalAlignment('center');
+  aba.getRange(linha, I.ID_CURSO).setHorizontalAlignment('center');
+}
+
+/**
+ * Faixa alternada desenhada célula a célula.
+ * Não usamos applyRowBanding: a faixa temática se sobrepõe ao preenchimento
+ * manual e era o que apagava o cabeçalho azul.
+ */
+function aplicarZebra_(aba, ultima, largura) {
+  var faixas = [];
+  try { faixas = aba.getBandings(); } catch (erro) { faixas = []; }
+  for (var i = 0; i < faixas.length; i++) {
+    try { faixas[i].remove(); } catch (erro2) {}
+  }
+
+  if (ultima < 2) return;
+
+  var cores = [];
+  for (var linha = 2; linha <= ultima; linha++) {
+    var cor = (linha % 2 === 0) ? CONFIG.COR_ZEBRA : '#FFFFFF';
+    var linhaCores = [];
+    for (var c = 0; c < largura; c++) linhaCores.push(cor);
+    cores.push(linhaCores);
+  }
+  aba.getRange(2, 1, ultima - 1, largura).setBackgrounds(cores);
+}
+
+function aplicarBordas_(aba, ultima, largura) {
+  aba.getRange(1, 1, ultima, largura)
+    .setBorder(true, true, true, true, true, true, '#D0D7E2', SpreadsheetApp.BorderStyle.SOLID);
+}
+
+/** Listas suspensas para evitar erro de digitação da secretaria. */
+function aplicarValidacoes_(aba, ultima) {
+  try {
+    if (ultima < 2) return;
+
+    var status = SpreadsheetApp.newDataValidation()
+      .requireValueInList(['Ativo', 'Encerrado', 'Cancelado', 'A definir'], true)
+      .setAllowInvalid(true)
+      .setHelpText('Use "Ativo" para o curso aparecer no site.')
+      .build();
+    aba.getRange(2, C.STATUS, ultima - 1, 1).setDataValidation(status);
+
+    var turnos = aba.getRange(2, C.TURNO, ultima - 1, 1).getValues();
+    var listaTurnos = [];
+    for (var i = 0; i < turnos.length; i++) {
+      var t = String(turnos[i][0] || '').trim();
+      if (t && listaTurnos.indexOf(t) === -1) listaTurnos.push(t);
+    }
+    if (listaTurnos.length) {
+      var turno = SpreadsheetApp.newDataValidation()
+        .requireValueInList(listaTurnos, true)
+        .setAllowInvalid(true)
+        .build();
+      aba.getRange(2, C.TURNO, ultima - 1, 1).setDataValidation(turno);
+    }
+  } catch (erro) {}
+}
